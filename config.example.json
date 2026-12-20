@@ -1,0 +1,9 @@
+{
+  "mqtt_host": "mqtt.example.invalid",
+  "mqtt_port": 1883,
+  "mqtt_tls": false,
+  "mqtt_topic": "homeassistant/+/+/+/+/state",
+  "vestaboard_url": "http://flagship.example.invalid:7000/local-api/message",
+  "vestaboard_note_url": "http://note.example.invalid:7000/local-api/message",
+  "display_topic": "vestaboard/display/request"
+}

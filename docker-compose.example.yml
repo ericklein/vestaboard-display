@@ -1,0 +1,32 @@
+services:
+  display:
+    build: .
+    restart: unless-stopped
+    environment:
+      TZ: America/Los_Angeles
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./secrets.json:/app/secrets.json:ro
+
+  climatron:
+    build: ../climatron-vestaboard-publisher
+    restart: unless-stopped
+    depends_on:
+      - display
+    environment:
+      TZ: America/Los_Angeles
+    volumes:
+      - ../climatron-vestaboard-publisher/config.json:/app/config.json:ro
+      - ../climatron-vestaboard-publisher/secrets.json:/app/secrets.json:ro
+
+  awair:
+    build: ../awair-import
+    restart: unless-stopped
+    depends_on:
+      - display
+    environment:
+      TZ: America/Los_Angeles
+    volumes:
+      - ../awair-import/config.json:/app/config.json:ro
+      - ../awair-import/secrets.ini:/app/secrets.ini:ro
+      - ../awair-import/mqtt-secrets.json:/app/mqtt-secrets.json:ro
