@@ -8,7 +8,7 @@ import logging
 import math
 import os
 from pathlib import Path
-from threading import Condition
+from threading import Condition, Lock
 import time
 import unicodedata
 from urllib.request import Request, urlopen
@@ -135,6 +135,7 @@ class DisplayQueue:
                     _, request = self.pending.popitem(last=False)
                     if self.can_display(request):
                         return request
+                self.can_display()
                 self.ready.wait(timeout=1)
 
 
@@ -196,9 +197,23 @@ def main():
         parser.error("display_start and display_stop must differ.")
     pacific = ZoneInfo("America/Los_Angeles")
 
-    def can_display(request):
-        window_start = active_window_start(datetime.now(pacific), start, stop)
-        return window_start is not None and request["timestamp"] >= window_start
+    schedule_lock = Lock()
+    was_awake = None
+
+    def can_display(request=None):
+        nonlocal was_awake
+        with schedule_lock:
+            now = datetime.now(pacific)
+            window_start = active_window_start(now, start, stop)
+            awake = window_start is not None
+            if awake != was_awake:
+                if was_awake is None:
+                    message = "Display started awake" if awake else "Display started in sleep mode"
+                else:
+                    message = "Display waking up" if awake else "Display entering sleep mode"
+                logging.info("%s at %s Pacific time", message, now.strftime("%H:%M:%S"))
+                was_awake = awake
+            return awake and (request is None or request["timestamp"] >= window_start)
 
     queue = DisplayQueue(can_display)
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="vestaboard-display", clean_session=False)
