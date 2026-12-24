@@ -6,6 +6,8 @@ Receives MQTT display requests and updates a Vestaboard Flagship and Note togeth
 
 Copy `config.example.json` to `config.json` and `secrets.example.json` to `secrets.json`. Fill in the MQTT broker, local API URLs, and API keys. Enable local API access on both boards.
 
+Set `display_start` and `display_stop` in 24-hour Pacific time. They default to `09:00` and `22:00`. Requests outside the active window are discarded. Only readings from the current active window are eligible for display after it opens.
+
 ## Run
 
 Install dependencies with `python -m pip install -r requirements.txt`, then run `python vestaboard_display.py`. Use `--dry-run` to preview incoming board requests.

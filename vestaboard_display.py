@@ -2,7 +2,7 @@
 import argparse
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import logging
 import math
@@ -12,6 +12,7 @@ from threading import Condition
 import time
 import unicodedata
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 PROJECT_DIR = Path(__file__).resolve().parent
 DISPLAY_INTERVAL = 30
@@ -97,8 +98,20 @@ def decode_request(payload):
     return request
 
 
+def active_window_start(now, start, stop):
+    local_time = now.time()
+    if start < stop:
+        if not start <= local_time < stop:
+            return None
+    elif stop <= local_time < start:
+        return None
+    date = now.date() if local_time >= start else now.date() - timedelta(days=1)
+    return datetime.combine(date, start, tzinfo=now.tzinfo)
+
+
 class DisplayQueue:
-    def __init__(self):
+    def __init__(self, can_display):
+        self.can_display = can_display
         self.pending = OrderedDict()
         self.latest = {}
         self.ready = Condition()
@@ -107,6 +120,8 @@ class DisplayQueue:
         key = request["room"].strip().casefold()
         timestamp = request["timestamp"]
         with self.ready:
+            if not self.can_display(request):
+                return
             if key in self.latest and timestamp <= self.latest[key]:
                 return
             self.latest[key] = timestamp
@@ -115,20 +130,27 @@ class DisplayQueue:
 
     def get(self):
         with self.ready:
-            while not self.pending:
+            while True:
+                while self.pending:
+                    _, request = self.pending.popitem(last=False)
+                    if self.can_display(request):
+                        return request
                 self.ready.wait(timeout=1)
-            return self.pending.popitem(last=False)[1]
 
 
-def deliver(request, targets, executor, dry_run=False):
+def deliver(request, targets, executor, can_display, dry_run=False):
     rows = {name: board_text(lines, request["timestamp"].astimezone(),
                             width=22 if name == "Flagship" else 15)
             for name, lines in display_lines(request).items()}
+    if not can_display(request):
+        return
     if dry_run:
         for name, display in rows.items():
             print(name, *[f"|{row}|" for row in display], sep="\n", flush=True)
         return
     for attempt in range(MAX_ATTEMPTS):
+        if not can_display(request):
+            return
         futures = {name: executor.submit(send_board, *targets[name], display)
                    for name, display in rows.items()}
         for name, future in futures.items():
@@ -165,7 +187,20 @@ def main():
             parser.error(f"Configure {name} URL and API key")
         targets[name] = (url, key)
 
-    queue = DisplayQueue()
+    try:
+        start = datetime.strptime(config.get("display_start", "09:00"), "%H:%M").time()
+        stop = datetime.strptime(config.get("display_stop", "22:00"), "%H:%M").time()
+    except (TypeError, ValueError):
+        parser.error("Set display_start and display_stop to 24-hour times (HH:MM).")
+    if start == stop:
+        parser.error("display_start and display_stop must differ.")
+    pacific = ZoneInfo("America/Los_Angeles")
+
+    def can_display(request):
+        window_start = active_window_start(datetime.now(pacific), start, stop)
+        return window_start is not None and request["timestamp"] >= window_start
+
+    queue = DisplayQueue(can_display)
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="vestaboard-display", clean_session=False)
     username = os.environ.get("MQTT_USERNAME", secrets.get("mqtt_username"))
     password = os.environ.get("MQTT_PASSWORD", secrets.get("mqtt_password"))
@@ -195,7 +230,7 @@ def main():
     try:
         with ThreadPoolExecutor(max_workers=2) as executor:
             while True:
-                deliver(queue.get(), targets, executor, args.dry_run)
+                deliver(queue.get(), targets, executor, can_display, args.dry_run)
                 time.sleep(DISPLAY_INTERVAL)
     except KeyboardInterrupt:
         pass
