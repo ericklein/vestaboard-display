@@ -71,16 +71,20 @@ def display_lines(request):
     room = request["room"]
     humidity = reading("humidity", 1, "%")
     co2 = reading("co2", 0)
-    voc = reading("vocIndex", 0)
     climatron = request["source"] == "climatron"
-    air = f"CO2 {co2} VOC {voc}" if climatron else f"CO2 {co2} PPM"
-    if climatron and len(air) > 15:
-        air = f"CO2{co2} V{voc}"
+    voc = reading("vocIndex" if climatron else "voc", 0)
+    voc_line = ""
+    air = f"CO2 {co2} PPM"
+    if climatron or voc != "--":
+        voc_line = f"VOC INDEX {voc}" if climatron else f"VOC {voc} PPB"
+        air = f"CO2 {co2} VOC {voc}"
+        if len(air) > 15:
+            air = f"CO2{co2} V{voc}"
     return {
         "Flagship": (room, f"TEMP {reading('temperatureF', 1, '°F')}",
                      f"HUMIDITY {humidity}", f"CO2 {reading('co2', 0, ' PPM')}",
                      f"PM2.5 {reading('pm25', 1, ' UG/M3')}",
-                     f"VOC INDEX {voc}" if climatron else ""),
+                     voc_line),
         "Note": (room, f"{reading('temperatureF', 1, 'F')} / {humidity}", air),
     }
 

@@ -18,4 +18,4 @@ The Dockerfile builds the display service. Mount both private JSON files read-on
 
 This service works with the [Climatron publisher](https://github.com/ericklein/climatron-vestaboard-publisher) and [Awair importer](https://github.com/ericklein/awair-import). Clone the three repositories side by side using their default folder names. Copy each configuration template and enter local values, then run `docker compose -f docker-compose.example.yml up -d --build` from this repository.
 
-Requests use MQTT QoS 1 on `vestaboard/display/request` by default and contain `source`, `room`, an ISO 8601 `timestamp`, and numeric `temperatureF`, `humidity`, `co2`, `pm25`, and optionally `vocIndex`.
+Requests use MQTT QoS 1 on `vestaboard/display/request` by default and contain `source`, `room`, an ISO 8601 `timestamp`, and numeric `temperatureF`, `humidity`, `co2`, `pm25`, and optionally `vocIndex` for Climatron or `voc` in ppb for Awair.
